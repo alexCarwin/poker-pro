@@ -40,9 +40,9 @@
             
             <div class="flex items-center bg-zinc-900 p-1 rounded-xl border border-zinc-800 shadow-lg">
                 <span class="text-[9px] font-bold text-zinc-500 px-2 uppercase tracking-widest">Оппоненты:</span>
-                <button onclick="changePlayers(-1)" class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 active:bg-zinc-700 active:text-white transition text-xl font-medium leading-none pb-0.5 select-none">–</button>
+                <button id="btn-minus" onclick="changePlayers(-1)" disabled class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 transition text-xl font-medium leading-none pb-0.5 select-none disabled:opacity-20 disabled:pointer-events-none active:bg-zinc-700 active:text-white">–</button>
                 <span id="players-display" class="w-8 text-center font-black text-red-500 text-lg select-none">1</span>
-                <button onclick="changePlayers(1)" class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 active:bg-zinc-700 active:text-white transition text-xl font-medium leading-none pb-0.5 select-none">+</button>
+                <button id="btn-plus" onclick="changePlayers(1)" class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 transition text-xl font-medium leading-none pb-0.5 select-none disabled:opacity-20 disabled:pointer-events-none active:bg-zinc-700 active:text-white">+</button>
             </div>
         </div>
 
@@ -148,11 +148,19 @@
         const ranks = ['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
         let calcTimeout = null;
 
+        // --- НОВАЯ ФУНКЦИЯ ДЛЯ ОБНОВЛЕНИЯ СОСТОЯНИЯ КНОПОК ---
+        function updatePlayerButtons() {
+            document.getElementById('btn-minus').disabled = (numOpponents <= 1);
+            document.getElementById('btn-plus').disabled = (numOpponents >= 9);
+        }
+
         function changePlayers(delta) {
             numOpponents += delta;
             if (numOpponents < 1) numOpponents = 1;
             if (numOpponents > 9) numOpponents = 9;
             document.getElementById('players-display').innerText = numOpponents;
+            
+            updatePlayerButtons(); // Вызываем проверку состояния кнопок
             calculate();
         }
 
@@ -234,6 +242,7 @@
             
             numOpponents = 1;
             document.getElementById('players-display').innerText = '1';
+            updatePlayerButtons(); // Сбрасываем кнопки оппонентов в исходное состояние
         }
 
         let currentFmt = 6;
