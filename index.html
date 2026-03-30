@@ -38,9 +38,12 @@
     <div class="max-w-md mx-auto w-full flex-1 flex flex-col">
         <div class="flex justify-between items-center mb-6">
             <h1 class="text-lg font-black uppercase text-red-600 italic tracking-tighter">Live <span class="text-white">Equity</span></h1>
-            <div class="flex items-center bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800 shadow-lg">
-                <span class="text-[9px] font-bold text-zinc-500 mr-2 uppercase tracking-widest">Оппоненты:</span>
-                <input type="number" id="players" value="1" min="1" max="9" onchange="calculate()" class="bg-transparent w-6 text-center font-bold text-red-500 outline-none border-b border-red-900/50 transition-colors focus:border-red-500">
+            
+            <div class="flex items-center bg-zinc-900 p-1 rounded-xl border border-zinc-800 shadow-lg">
+                <span class="text-[9px] font-bold text-zinc-500 px-2 uppercase tracking-widest">Оппоненты:</span>
+                <button onclick="changePlayers(-1)" class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 active:bg-zinc-700 active:text-white transition text-xl font-medium leading-none pb-0.5 select-none">–</button>
+                <span id="players-display" class="w-8 text-center font-black text-red-500 text-lg select-none">1</span>
+                <button onclick="changePlayers(1)" class="w-8 h-8 flex items-center justify-center bg-zinc-800 rounded-lg text-zinc-400 active:bg-zinc-700 active:text-white transition text-xl font-medium leading-none pb-0.5 select-none">+</button>
             </div>
         </div>
 
@@ -139,13 +142,21 @@
         let currentTarget = null;
         let selectedSuit = 'h';
         let game = { p: [null, null], b: [null, null, null, null, null] };
+        let numOpponents = 1; // Новая переменная для кнопок игроков
+        
         const suitsIcons = { h: '♥', d: '♦', c: '♣', s: '♠' };
-        
-        // Цвета мастей для отображения на белой карте (Пики стали черными!)
         const suitColors = { h: 'text-red-500', d: 'text-blue-500', c: 'text-emerald-600', s: 'text-zinc-900' };
-        
         const ranks = ['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
         let calcTimeout = null;
+
+        // --- ЛОГИКА ОППОНЕНТОВ ---
+        function changePlayers(delta) {
+            numOpponents += delta;
+            if (numOpponents < 1) numOpponents = 1;
+            if (numOpponents > 9) numOpponents = 9;
+            document.getElementById('players-display').innerText = numOpponents;
+            calculate();
+        }
 
         function openPicker(id) {
             currentTarget = id;
@@ -187,8 +198,6 @@
         function clearCard() {
             const el = document.getElementById(currentTarget);
             el.innerText = currentTarget.startsWith('p') ? '?' : '';
-            
-            // Чистим классы цветов и активности, не ломая верстку
             el.classList.remove('card-active', 'text-red-500', 'text-blue-500', 'text-emerald-600', 'text-zinc-900');
             el.classList.add(currentTarget.startsWith('p') ? 'text-zinc-700' : 'text-zinc-800');
             
@@ -202,8 +211,6 @@
         function setRank(r) {
             const el = document.getElementById(currentTarget);
             el.innerText = r + suitsIcons[selectedSuit];
-            
-            // Добавляем стиль карты и нужный цвет масти
             el.classList.remove('text-zinc-700', 'text-zinc-800', 'text-red-500', 'text-blue-500', 'text-emerald-600', 'text-zinc-900');
             el.classList.add('card-active', suitColors[selectedSuit]);
             
@@ -226,7 +233,10 @@
             display.innerText = '--%';
             display.className = "text-7xl font-black text-white mb-1 leading-none transition-all duration-300";
             document.getElementById('hand-name').innerText = "Ready to Deal";
-            document.getElementById('players').value = 1;
+            
+            // Сброс оппонентов
+            numOpponents = 1;
+            document.getElementById('players-display').innerText = '1';
         }
 
         // --- ЛОГИКА ТАБЛИЦЫ РУК ---
@@ -315,7 +325,6 @@
                 return;
             }
 
-            // Добавлена плавная анимация пульсации во время расчета
             const display = document.getElementById('equity-val');
             display.innerText = '...';
             display.className = "text-7xl font-black text-zinc-500 mb-1 leading-none animate-pulse transition-all duration-300";
@@ -384,7 +393,7 @@
         }
 
         function runSimulation(myCards, boardCards) {
-            const n = parseInt(document.getElementById('players').value) || 1;
+            const n = numOpponents; // Используем новую переменную
             const R_MAP = {'2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,'T':8,'J':9,'Q':10,'K':11,'A':12};
             const S_MAP = {'h':0,'d':1,'c':2,'s':3};
             
@@ -436,7 +445,6 @@
             const display = document.getElementById('equity-val');
             display.innerText = equity.toFixed(1) + "%";
             
-            // Убираем пульсацию и возвращаем цвета
             if (equity > 65) display.className = "text-7xl font-black text-emerald-500 mb-1 leading-none transition-all duration-300";
             else if (equity > 35) display.className = "text-7xl font-black text-white mb-1 leading-none transition-all duration-300";
             else display.className = "text-7xl font-black text-red-500 mb-1 leading-none transition-all duration-300";
