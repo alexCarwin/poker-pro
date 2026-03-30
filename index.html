@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Poker Equity Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #050505; color: #e5e7eb; font-family: 'Inter', sans-serif; overflow: hidden; touch-action: manipulation; }
+        
+        /* Базовый слот с плавной анимацией */
+        .card-slot { background: #111; border: 2px dashed #222; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        /* Стилизация активной реалистичной карты */
+        .card-active { 
+            background: #fff !important; 
+            border: 2px solid #fff !important; 
+            font-weight: 900; 
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), inset 0 -3px 0 0 rgba(0,0,0,0.05) !important; 
+            transform: translateY(-4px);
+        }
+        
+        .suit-btn { border: 1px solid #222; opacity: 0.4; transition: 0.1s; }
+        .suit-btn.active { opacity: 1; border-color: currentColor; background: rgba(255,255,255,0.1); }
+        .rank-btn { background: #1a1a1a; border: 1px solid #333; color: white; }
+        .rank-btn:disabled { opacity: 0.1; filter: grayscale(1); border: none; }
+        
+        /* Подсветка слота при выборе */
+        .slot-highlight { border-color: #ef4444 !important; box-shadow: 0 0 15px rgba(239, 68, 68, 0.3); }
+        
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+    <link rel="manifest" href="manifest.json">
+</head>
+<body class="p-4 h-screen flex flex-col overflow-y-auto">
+
+    <div class="max-w-md mx-auto w-full flex-1 flex flex-col">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-lg font-black uppercase text-red-600 italic tracking-tighter">Live <span class="text-white">Equity</span></h1>
+            <div class="flex items-center bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800 shadow-lg">
+                <span class="text-[9px] font-bold text-zinc-500 mr-2 uppercase tracking-widest">Оппоненты:</span>
+                <input type="number" id="players" value="1" min="1" max="9" onchange="calculate()" class="bg-transparent w-6 text-center font-bold text-red-500 outline-none border-b border-red-900/50 transition-colors focus:border-red-500">
+            </div>
+        </div>
+
+        <div class="bg-zinc-900 rounded-[2.5rem] p-8 mb-6 border border-zinc-800 text-center shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+            <div id="equity-val" class="text-7xl font-black tracking-tighter text-white mb-1 leading-none transition-all duration-300">--%</div>
+            <div id="hand-name" class="text-[10px] font-bold uppercase text-zinc-500 tracking-[0.3em] mt-3">Ready to Deal</div>
+        </div>
+
+        <div class="mb-6">
+            <p class="text-[10px] font-black text-zinc-500 uppercase mb-3 px-1 tracking-widest opacity-50">Твоя рука</p>
+            <div class="flex space-x-4 h-24">
+                <button onclick="openPicker('p1')" id="p1" class="card-slot flex-1 rounded-2xl flex items-center justify-center text-4xl font-black text-zinc-700">?</button>
+                <button onclick="openPicker('p2')" id="p2" class="card-slot flex-1 rounded-2xl flex items-center justify-center text-4xl font-black text-zinc-700">?</button>
+            </div>
+        </div>
+
+        <div class="mb-6">
+            <p class="text-[10px] font-black text-zinc-500 uppercase mb-3 px-1 tracking-widest opacity-50">Борд (Общие)</p>
+            <div class="flex h-16 w-full">
+                <button onclick="openPicker('b1')" id="b1" class="card-slot flex-1 rounded-xl flex items-center justify-center text-2xl font-black mr-1"></button>
+                <button onclick="openPicker('b2')" id="b2" class="card-slot flex-1 rounded-xl flex items-center justify-center text-2xl font-black mr-1"></button>
+                <button onclick="openPicker('b3')" id="b3" class="card-slot flex-1 rounded-xl flex items-center justify-center text-2xl font-black mr-3 relative after:content-[''] after:absolute after:-right-2 after:w-[1px] after:h-6 after:bg-zinc-800 after:top-1/2 after:-translate-y-1/2"></button>
+                <button onclick="openPicker('b4')" id="b4" class="card-slot flex-1 rounded-xl flex items-center justify-center text-2xl font-black mr-3 relative after:content-[''] after:absolute after:-right-2 after:w-[1px] after:h-6 after:bg-zinc-800 after:top-1/2 after:-translate-y-1/2"></button>
+                <button onclick="openPicker('b5')" id="b5" class="card-slot flex-1 rounded-xl flex items-center justify-center text-2xl font-black"></button>
+            </div>
+        </div>
+
+        <div class="flex space-x-3 mt-auto mb-2">
+            <button onclick="resetGame()" class="flex-1 py-4 bg-zinc-900 border border-zinc-800 rounded-2xl text-zinc-500 text-[10px] font-black uppercase tracking-[0.2em] hover:text-white transition active:scale-95">Сбросить</button>
+            <button onclick="openChart()" class="flex-1 py-4 bg-blue-900/20 border border-blue-900/50 rounded-2xl text-blue-500 text-[10px] font-black uppercase tracking-[0.2em] hover:bg-blue-900/40 hover:text-white transition active:scale-95">Таблица рук</button>
+        </div>
+    </div>
+
+    <div id="picker" class="fixed inset-0 hidden z-50 p-6 flex flex-col bg-black/70 backdrop-blur-xl overflow-y-auto">
+        <div class="max-w-md mx-auto w-full h-full flex flex-col">
+            <div class="flex justify-between items-center mb-8">
+                <p class="text-[10px] font-black text-red-500 uppercase tracking-[0.3em] drop-shadow-md">Выберите карту</p>
+                <button onclick="closePicker()" class="text-zinc-400 text-xs font-bold uppercase hover:text-white transition">Закрыть ✕</button>
+            </div>
+            
+            <div class="grid grid-cols-4 gap-4 mb-8">
+                <button onclick="setSuit('h')" id="s-h" class="suit-btn active py-5 rounded-2xl text-red-500 text-4xl shadow-lg">♥</button>
+                <button onclick="setSuit('d')" id="s-d" class="suit-btn py-5 rounded-2xl text-blue-500 text-4xl shadow-lg">♦</button>
+                <button onclick="setSuit('c')" id="s-c" class="suit-btn py-5 rounded-2xl text-emerald-500 text-4xl shadow-lg">♣</button>
+                <button onclick="setSuit('s')" id="s-s" class="suit-btn py-5 rounded-2xl text-zinc-100 text-4xl shadow-lg">♠</button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 mb-4" id="rank-grid"></div>
+
+            <button onclick="clearCard()" class="w-full mt-auto mb-4 py-4 bg-zinc-800/80 rounded-xl text-zinc-400 text-xs font-black uppercase tracking-[0.2em] hover:bg-zinc-700 hover:text-white transition border border-zinc-700">Очистить слот</button>
+        </div>
+    </div>
+
+    <div id="chart-modal" class="fixed inset-0 hidden z-50 p-4 flex flex-col bg-black/70 backdrop-blur-xl overflow-y-auto">
+        <div class="max-w-md mx-auto w-full h-full flex flex-col pb-6">
+            <div class="flex justify-between items-center mb-4 mt-2">
+                <p class="text-[10px] font-black text-blue-500 uppercase tracking-[0.3em] drop-shadow-md">Чарты открытия</p>
+                <button onclick="closeChart()" class="text-zinc-400 text-xs font-bold uppercase hover:text-white transition">Закрыть ✕</button>
+            </div>
+            
+            <div class="flex flex-wrap gap-2 mb-4 justify-center">
+                <button onclick="setChartFmt(10)" id="fmt-10" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">10-Max</button>
+                <button onclick="setChartFmt(9)" id="fmt-9" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">9-Max</button>
+                <button onclick="setChartFmt(8)" id="fmt-8" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">8-Max</button>
+                <button onclick="setChartFmt(7)" id="fmt-7" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">7-Max</button>
+                <button onclick="setChartFmt(6)" id="fmt-6" class="fmt-btn bg-blue-600 px-3 py-2 rounded-lg text-[10px] font-black text-white shadow-lg shadow-blue-900/50 border border-blue-500">6-Max</button>
+                <button onclick="setChartFmt(5)" id="fmt-5" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">5-Max</button>
+                <button onclick="setChartFmt(4)" id="fmt-4" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">4-Max</button>
+                <button onclick="setChartFmt(3)" id="fmt-3" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">3-Max</button>
+                <button onclick="setChartFmt(2)" id="fmt-2" class="fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700">Heads-Up</button>
+            </div>
+
+            <div class="w-full aspect-square bg-zinc-900/80 border border-zinc-700 rounded-xl overflow-hidden p-1 flex items-center justify-center shadow-2xl shadow-blue-900/20 backdrop-blur-md">
+                <div id="hand-chart" class="w-full h-full grid gap-[1px] bg-zinc-800 rounded-lg overflow-hidden">
+                </div>
+            </div>
+
+            <div class="mt-4 bg-zinc-900/60 border border-zinc-700 p-3 rounded-xl flex flex-col space-y-2 backdrop-blur-md">
+                <div class="flex items-center space-x-2">
+                    <div class="w-3 h-3 rounded bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></div>
+                    <span class="text-[10px] text-zinc-300 uppercase font-bold tracking-widest">3-Bet / Агрессия</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="w-3 h-3 rounded bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+                    <span class="text-[10px] text-zinc-300 uppercase font-bold tracking-widest">Колл / Лимп / Стил</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="w-3 h-3 rounded bg-[#111] border border-zinc-600"></div>
+                    <span class="text-[10px] text-zinc-500 uppercase font-bold tracking-widest">Фолд (Пас)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentTarget = null;
+        let selectedSuit = 'h';
+        let game = { p: [null, null], b: [null, null, null, null, null] };
+        const suitsIcons = { h: '♥', d: '♦', c: '♣', s: '♠' };
+        
+        // Цвета мастей для отображения на белой карте (Пики стали черными!)
+        const suitColors = { h: 'text-red-500', d: 'text-blue-500', c: 'text-emerald-600', s: 'text-zinc-900' };
+        
+        const ranks = ['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
+        let calcTimeout = null;
+
+        function openPicker(id) {
+            currentTarget = id;
+            document.querySelectorAll('.card-slot').forEach(s => s.classList.remove('slot-highlight'));
+            document.getElementById(id).classList.add('slot-highlight');
+            renderRanks();
+            document.getElementById('picker').classList.remove('hidden');
+        }
+
+        function closePicker() {
+            document.getElementById('picker').classList.add('hidden');
+            document.querySelectorAll('.card-slot').forEach(s => s.classList.remove('slot-highlight'));
+        }
+
+        function setSuit(s) {
+            selectedSuit = s;
+            document.querySelectorAll('.suit-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('s-' + s).classList.add('active');
+            renderRanks();
+        }
+
+        function isCardTaken(r, s) {
+            return [...game.p, ...game.b].some(c => c && c.r === r && c.s === s);
+        }
+
+        function renderRanks() {
+            const grid = document.getElementById('rank-grid');
+            grid.innerHTML = '';
+            ranks.forEach(r => {
+                const btn = document.createElement('button');
+                btn.className = `rank-btn py-4 rounded-xl font-black text-xl active:bg-red-600 transition hover:bg-zinc-800`;
+                btn.innerText = r;
+                btn.disabled = isCardTaken(r, selectedSuit);
+                btn.onclick = () => setRank(r);
+                grid.appendChild(btn);
+            });
+        }
+
+        function clearCard() {
+            const el = document.getElementById(currentTarget);
+            el.innerText = currentTarget.startsWith('p') ? '?' : '';
+            
+            // Чистим классы цветов и активности, не ломая верстку
+            el.classList.remove('card-active', 'text-red-500', 'text-blue-500', 'text-emerald-600', 'text-zinc-900');
+            el.classList.add(currentTarget.startsWith('p') ? 'text-zinc-700' : 'text-zinc-800');
+            
+            if (currentTarget.startsWith('p')) game.p[parseInt(currentTarget.slice(1)) - 1] = null;
+            else game.b[parseInt(currentTarget.slice(1)) - 1] = null;
+            
+            closePicker();
+            calculate();
+        }
+
+        function setRank(r) {
+            const el = document.getElementById(currentTarget);
+            el.innerText = r + suitsIcons[selectedSuit];
+            
+            // Добавляем стиль карты и нужный цвет масти
+            el.classList.remove('text-zinc-700', 'text-zinc-800', 'text-red-500', 'text-blue-500', 'text-emerald-600', 'text-zinc-900');
+            el.classList.add('card-active', suitColors[selectedSuit]);
+            
+            const cardObj = { r, s: selectedSuit };
+            if (currentTarget.startsWith('p')) game.p[parseInt(currentTarget.slice(1)) - 1] = cardObj;
+            else game.b[parseInt(currentTarget.slice(1)) - 1] = cardObj;
+            
+            closePicker();
+            calculate();
+        }
+
+        function resetGame() {
+            game = { p: [null, null], b: [null, null, null, null, null] };
+            document.querySelectorAll('.card-slot').forEach(s => {
+                s.innerText = s.id.startsWith('p') ? '?' : '';
+                s.classList.remove('card-active', 'text-red-500', 'text-blue-500', 'text-emerald-600', 'text-zinc-900', 'slot-highlight');
+                s.classList.add(s.id.startsWith('p') ? 'text-zinc-700' : 'text-zinc-800');
+            });
+            const display = document.getElementById('equity-val');
+            display.innerText = '--%';
+            display.className = "text-7xl font-black text-white mb-1 leading-none transition-all duration-300";
+            document.getElementById('hand-name').innerText = "Ready to Deal";
+            document.getElementById('players').value = 1;
+        }
+
+        // --- ЛОГИКА ТАБЛИЦЫ РУК ---
+        let currentFmt = 6;
+
+        function openChart() {
+            document.getElementById('chart-modal').classList.remove('hidden');
+            renderChart();
+        }
+
+        function closeChart() {
+            document.getElementById('chart-modal').classList.add('hidden');
+        }
+
+        function setChartFmt(players) {
+            currentFmt = players;
+            document.querySelectorAll('.fmt-btn').forEach(b => {
+                b.className = "fmt-btn bg-zinc-800/80 px-3 py-2 rounded-lg text-[10px] font-black text-zinc-400 border border-zinc-700 transition";
+            });
+            const activeBtn = document.getElementById('fmt-' + players);
+            activeBtn.className = "fmt-btn bg-blue-600 px-3 py-2 rounded-lg text-[10px] font-black text-white shadow-lg shadow-blue-900/50 border border-blue-500 transition";
+            renderChart();
+        }
+
+        function renderChart() {
+            const grid = document.getElementById('hand-chart');
+            grid.style.gridTemplateColumns = 'repeat(13, minmax(0, 1fr))';
+            grid.innerHTML = '';
+            
+            const rankScores = {'A':14,'K':13,'Q':12,'J':11,'T':10,'9':9,'8':8,'7':7,'6':6,'5':5,'4':4,'3':3,'2':2};
+            
+            const thresholds = {
+                10: { t3: 56, tC: 48 }, 9:  { t3: 55, tC: 45 }, 8:  { t3: 54, tC: 43 },
+                7:  { t3: 52, tC: 40 }, 6:  { t3: 50, tC: 36 }, 5:  { t3: 48, tC: 33 },
+                4:  { t3: 45, tC: 30 }, 3:  { t3: 42, tC: 25 }, 2:  { t3: 38, tC: 17 }
+            };
+            
+            const currentT = thresholds[currentFmt];
+
+            for(let i = 0; i < 13; i++) {
+                for(let j = 0; j < 13; j++) {
+                    let r1 = ranks[i], r2 = ranks[j];
+                    let isPair = i === j; let isSuited = j > i;
+                    let displayTxt = isPair ? r1+r1 : (isSuited ? ranks[i]+ranks[j]+'s' : ranks[j]+ranks[i]+'o');
+                    let v1 = rankScores[ranks[Math.min(i,j)]]; let v2 = rankScores[ranks[Math.max(i,j)]];
+                    
+                    let score = v1 * 2.5 + v2;
+                    if (isPair) score = v1 * 3 + 25; 
+                    if (isSuited) score += 8;        
+                    
+                    let gap = v1 - v2;
+                    if (!isPair) {
+                        if (gap === 1) score += 2;   
+                        if (gap === 2) score -= 1;   
+                        if (gap === 3) score -= 3;
+                        if (gap >= 4) score -= (gap * 1.5);
+                    }
+                    
+                    let btn = document.createElement('div');
+                    let baseClass = "flex items-center justify-center h-full w-full text-[9px] sm:text-[10px] tracking-tighter transition-all duration-300 ";
+                    
+                    if (score >= currentT.t3) {
+                        btn.className = baseClass + "bg-red-500 text-white font-black " + (isPair ? "bg-red-600" : "");
+                    } else if (score >= currentT.tC) {
+                        btn.className = baseClass + "bg-emerald-500 text-white font-black " + (isPair ? "bg-emerald-600" : "");
+                    } else {
+                        btn.className = baseClass + "bg-[#111] text-zinc-600 font-medium " + (isPair ? "bg-zinc-800 text-zinc-400" : "");
+                    }
+                    
+                    btn.innerText = displayTxt;
+                    grid.appendChild(btn);
+                }
+            }
+        }
+
+        // --- МОНТЕ-КАРЛО И ЭВАЛЮАТОР ---
+        function calculate() {
+            clearTimeout(calcTimeout);
+            const myCards = game.p.filter(x => x);
+            if (myCards.length < 2) return;
+
+            const board = game.b.filter(x => x);
+            if (board.length === 1 || board.length === 2) {
+                document.getElementById('equity-val').innerText = '--%';
+                document.getElementById('hand-name').innerText = "Ожидаем флоп (3 карты)";
+                return;
+            }
+
+            // Добавлена плавная анимация пульсации во время расчета
+            const display = document.getElementById('equity-val');
+            display.innerText = '...';
+            display.className = "text-7xl font-black text-zinc-500 mb-1 leading-none animate-pulse transition-all duration-300";
+            document.getElementById('hand-name').innerText = "Анализ борда...";
+
+            calcTimeout = setTimeout(() => runSimulation(myCards, board), 10);
+        }
+
+        function evalHand(cards) {
+            let suits = [0,0,0,0], ranks = new Array(13).fill(0), flushSuit = -1;
+            for(let i=0; i<cards.length; i++) {
+                let r = cards[i] % 13, s = Math.floor(cards[i] / 13);
+                ranks[r]++; suits[s]++;
+                if(suits[s] >= 5) flushSuit = s;
+            }
+            let isFlush = flushSuit !== -1;
+            let flushRanks = isFlush ? new Array(13).fill(0) : null;
+            if (isFlush) {
+                for(let i=0; i<cards.length; i++) 
+                    if (Math.floor(cards[i] / 13) === flushSuit) flushRanks[cards[i] % 13]++;
+            }
+            function getStrHigh(rk) {
+                let cons = 0;
+                for(let i = 12; i >= -1; i--) {
+                    if(rk[i === -1 ? 12 : i] > 0) { if(++cons === 5) return i + 4; } else cons = 0;
+                }
+                return -1;
+            }
+            if (isFlush) { let sfHigh = getStrHigh(flushRanks); if (sfHigh !== -1) return 8000000 + sfHigh; }
+            let counts = [[], [], [], [], [], []];
+            for(let i=12; i>=0; i--) if(ranks[i] > 0) counts[ranks[i]].push(i);
+            
+            if (counts[4].length > 0) {
+                let k = -1;
+                for(let i=12; i>=0; i--) if(ranks[i]>0 && i!==counts[4][0]) { k=i; break; }
+                return 7000000 + counts[4][0] * 15 + k;
+            }
+            if (counts[3].length > 0 && (counts[2].length > 0 || counts[3].length > 1)) {
+                return 6000000 + counts[3][0] * 15 + (counts[3].length > 1 ? counts[3][1] : counts[2][0]);
+            }
+            if (isFlush) {
+                let score = 5000000, c = 0;
+                for(let i=12; i>=0; i--) { if(flushRanks[i] > 0) { score += Math.pow(15, 4 - c) * i; if(++c === 5) break; } }
+                return score;
+            }
+            let strHigh = getStrHigh(ranks);
+            if (strHigh !== -1) return 4000000 + strHigh;
+            
+            if (counts[3].length > 0) {
+                let k = [];
+                for(let i=12; i>=0; i--) if(ranks[i]>0 && i!==counts[3][0]) k.push(i);
+                return 3000000 + counts[3][0] * 225 + k[0] * 15 + k[1];
+            }
+            if (counts[2].length >= 2) {
+                let k = -1;
+                for(let i=12; i>=0; i--) if(ranks[i]>0 && i!==counts[2][0] && i!==counts[2][1]) { k=i; break; }
+                return 2000000 + counts[2][0] * 225 + counts[2][1] * 15 + k;
+            }
+            if (counts[2].length === 1) {
+                let k = [];
+                for(let i=12; i>=0; i--) if(ranks[i]>0 && i!==counts[2][0]) k.push(i);
+                return 1000000 + counts[2][0] * 3375 + k[0] * 225 + k[1] * 15 + k[2];
+            }
+            let k = counts[1];
+            return k[0]*50625 + k[1]*3375 + k[2]*225 + k[3]*15 + k[4];
+        }
+
+        function runSimulation(myCards, boardCards) {
+            const n = parseInt(document.getElementById('players').value) || 1;
+            const R_MAP = {'2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,'T':8,'J':9,'Q':10,'K':11,'A':12};
+            const S_MAP = {'h':0,'d':1,'c':2,'s':3};
+            
+            let deadCards = new Set();
+            let myInts = myCards.map(c => S_MAP[c.s] * 13 + R_MAP[c.r]);
+            let boardInts = boardCards.map(c => S_MAP[c.s] * 13 + R_MAP[c.r]);
+            
+            myInts.forEach(c => deadCards.add(c));
+            boardInts.forEach(c => deadCards.add(c));
+            
+            let deck = [];
+            for(let i=0; i<52; i++) if(!deadCards.has(i)) deck.push(i);
+            
+            let wins = 0, ties = 0;
+            let iterations = boardCards.length === 0 ? 15000 : 5000;
+            
+            for(let i=0; i<iterations; i++) {
+                let cardsNeeded = (5 - boardInts.length) + (n * 2);
+                for (let j = 0; j < cardsNeeded; j++) {
+                    let r = j + Math.floor(Math.random() * (deck.length - j));
+                    let temp = deck[j]; deck[j] = deck[r]; deck[r] = temp;
+                }
+                
+                let simBoard = [...boardInts];
+                let deckIndex = 0;
+                while(simBoard.length < 5) simBoard.push(deck[deckIndex++]);
+                
+                let myScore = evalHand([...myInts, ...simBoard]);
+                let bestScore = myScore;
+                let tieCount = 1;
+                
+                for(let opp=0; opp<n; opp++) {
+                    let oppScore = evalHand([deck[deckIndex++], deck[deckIndex++], ...simBoard]);
+                    if (oppScore > bestScore) {
+                        bestScore = oppScore;
+                        tieCount = 1;
+                    } else if (oppScore === bestScore) {
+                        tieCount++;
+                    }
+                }
+                
+                if (bestScore === myScore) {
+                    if (tieCount === 1) wins++;
+                    else ties += (1 / tieCount);
+                }
+            }
+            
+            let equity = (wins + ties) / iterations * 100;
+            const display = document.getElementById('equity-val');
+            display.innerText = equity.toFixed(1) + "%";
+            
+            // Убираем пульсацию и возвращаем цвета
+            if (equity > 65) display.className = "text-7xl font-black text-emerald-500 mb-1 leading-none transition-all duration-300";
+            else if (equity > 35) display.className = "text-7xl font-black text-white mb-1 leading-none transition-all duration-300";
+            else display.className = "text-7xl font-black text-red-500 mb-1 leading-none transition-all duration-300";
+
+            document.getElementById('hand-name').innerText = boardCards.length === 0 ? "Префлоп Эквити" : (boardCards.length === 3 ? "Флоп" : (boardCards.length === 4 ? "Терн" : "Ривер"));
+        }
+    </script>
+</body>
+</html>
