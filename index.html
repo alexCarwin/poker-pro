@@ -27,6 +27,11 @@
         
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Убираем стрелочки у input type="number" */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
     </style>
     <link rel="manifest" href="manifest.json">
 </head>
@@ -46,12 +51,27 @@
             </div>
         </div>
 
-        <div class="bg-zinc-900 rounded-[2.5rem] p-8 mb-6 border border-zinc-800 text-center shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+        <div class="bg-zinc-900 rounded-[2.5rem] p-6 mb-4 border border-zinc-800 text-center shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
             <div id="equity-val" class="text-7xl font-black tracking-tighter text-white mb-1 leading-none transition-all duration-300">--%</div>
-            <div id="hand-name" class="text-[10px] font-bold uppercase text-zinc-500 tracking-[0.3em] mt-3">Ready to Deal</div>
+            <div id="hand-name" class="text-[10px] font-bold uppercase text-zinc-500 tracking-[0.3em] mt-2">Ready to Deal</div>
         </div>
 
-        <div class="mb-6">
+        <div class="flex space-x-2 mb-6">
+            <div class="flex-1 bg-zinc-900 p-3 rounded-2xl border border-zinc-800 flex flex-col justify-center transition-all">
+                <span class="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Банк сейчас</span>
+                <input type="number" id="pot-size" placeholder="0" oninput="calculateEV()" class="bg-transparent w-full font-black text-white text-xl outline-none placeholder-zinc-700">
+            </div>
+            <div class="flex-1 bg-zinc-900 p-3 rounded-2xl border border-zinc-800 flex flex-col justify-center transition-all">
+                <span class="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Надо докинуть</span>
+                <input type="number" id="call-size" placeholder="0" oninput="calculateEV()" class="bg-transparent w-full font-black text-white text-xl outline-none placeholder-zinc-700">
+            </div>
+            <div id="ev-box" class="flex-[1.2] bg-zinc-900 p-3 rounded-2xl border border-zinc-800 flex flex-col justify-center items-center transition-all duration-300">
+                <span class="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mb-1 text-center w-full">Решение</span>
+                <span id="ev-val" class="font-black text-zinc-600 text-sm tracking-tight whitespace-nowrap">--</span>
+            </div>
+        </div>
+
+        <div class="mb-5">
             <p class="text-[10px] font-black text-zinc-500 uppercase mb-3 px-1 tracking-widest opacity-50">Твоя рука</p>
             <div class="flex space-x-4 h-24">
                 <button onclick="openPicker('p1')" id="p1" class="card-slot flex-1 rounded-2xl flex items-center justify-center text-4xl font-black text-zinc-700">?</button>
@@ -142,13 +162,44 @@
         let selectedSuit = 'h';
         let game = { p: [null, null], b: [null, null, null, null, null] };
         let numOpponents = 1; 
+        let lastCalculatedEquity = 0; // Сохраняем последнее эквити для расчета EV
         
         const suitsIcons = { h: '♥', d: '♦', c: '♣', s: '♠' };
         const suitColors = { h: 'text-red-500', d: 'text-blue-500', c: 'text-emerald-600', s: 'text-zinc-900' };
         const ranks = ['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
         let calcTimeout = null;
 
-        // --- НОВАЯ ФУНКЦИЯ ДЛЯ ОБНОВЛЕНИЯ СОСТОЯНИЯ КНОПОК ---
+        // --- ЛОГИКА EV И ШАНСОВ БАНКА ---
+        function calculateEV() {
+            const pot = parseFloat(document.getElementById('pot-size').value) || 0;
+            const call = parseFloat(document.getElementById('call-size').value) || 0;
+            const evBox = document.getElementById('ev-box');
+            const evVal = document.getElementById('ev-val');
+
+            // Если поля пустые или эквити еще не посчитано
+            if (pot <= 0 || call <= 0 || lastCalculatedEquity === 0) {
+                evBox.className = "flex-[1.2] bg-zinc-900 p-3 rounded-2xl border border-zinc-800 flex flex-col justify-center items-center transition-all duration-300";
+                evVal.innerText = "--";
+                evVal.className = "font-black text-zinc-600 text-sm tracking-tight whitespace-nowrap";
+                return;
+            }
+
+            // Математика шансов банка: (Колл / (Банк + Колл)) * 100
+            const requiredEquity = (call / (pot + call)) * 100;
+
+            if (lastCalculatedEquity >= requiredEquity) {
+                // Плюсовое решение
+                evBox.className = "flex-[1.2] bg-emerald-900/20 p-3 rounded-2xl border border-emerald-900/50 flex flex-col justify-center items-center transition-all duration-300 shadow-[0_0_15px_rgba(16,185,129,0.1)]";
+                evVal.innerText = "+EV КОЛЛ";
+                evVal.className = "font-black text-emerald-500 text-sm tracking-tight whitespace-nowrap";
+            } else {
+                // Минусовое решение
+                evBox.className = "flex-[1.2] bg-red-900/20 p-3 rounded-2xl border border-red-900/50 flex flex-col justify-center items-center transition-all duration-300 shadow-[0_0_15px_rgba(239,68,68,0.1)]";
+                evVal.innerText = "-EV ПАС";
+                evVal.className = "font-black text-red-500 text-sm tracking-tight whitespace-nowrap";
+            }
+        }
+
         function updatePlayerButtons() {
             document.getElementById('btn-minus').disabled = (numOpponents <= 1);
             document.getElementById('btn-plus').disabled = (numOpponents >= 9);
@@ -160,7 +211,7 @@
             if (numOpponents > 9) numOpponents = 9;
             document.getElementById('players-display').innerText = numOpponents;
             
-            updatePlayerButtons(); // Вызываем проверку состояния кнопок
+            updatePlayerButtons(); 
             calculate();
         }
 
@@ -240,9 +291,15 @@
             display.className = "text-7xl font-black text-white mb-1 leading-none transition-all duration-300";
             document.getElementById('hand-name').innerText = "Ready to Deal";
             
+            // Сбрасываем EV и оппонентов
             numOpponents = 1;
             document.getElementById('players-display').innerText = '1';
-            updatePlayerButtons(); // Сбрасываем кнопки оппонентов в исходное состояние
+            updatePlayerButtons(); 
+            
+            lastCalculatedEquity = 0;
+            document.getElementById('pot-size').value = '';
+            document.getElementById('call-size').value = '';
+            calculateEV();
         }
 
         let currentFmt = 6;
@@ -324,8 +381,10 @@
 
             const board = game.b.filter(x => x);
             if (board.length === 1 || board.length === 2) {
+                lastCalculatedEquity = 0;
                 document.getElementById('equity-val').innerText = '--%';
                 document.getElementById('hand-name').innerText = "Ожидаем флоп (3 карты)";
+                calculateEV();
                 return;
             }
 
@@ -446,6 +505,11 @@
             }
             
             let equity = (wins + ties) / iterations * 100;
+            
+            // Сохраняем эквити глобально и обновляем блок EV
+            lastCalculatedEquity = equity;
+            calculateEV();
+
             const display = document.getElementById('equity-val');
             display.innerText = equity.toFixed(1) + "%";
             
